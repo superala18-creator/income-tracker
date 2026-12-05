@@ -143,6 +143,13 @@
         <option>SPC</option>
       </select>
     </label>
+    <label>出貨源
+      <select id="source">
+        <option>良威</option>
+        <option>庫克</option>
+        <option>Apple</option>
+      </select>
+    </label>
     <div class="row">
       <label>數量<input type="number" id="qty" min="1" value="1"></label>
       <label>購買人<input type="text" id="buyer" placeholder="姓名或公司"></label>
@@ -172,6 +179,9 @@
       <div><small>本月筆數</small><b id="sCnt">0</b></div>
     </div>
 
+    <h2><span class="ic">🚚</span>出貨源統計（本月）</h2>
+    <div class="tbl-wrap"><table id="sourceTbl"></table></div>
+
     <h2><span class="ic">📅</span>週統計獎金</h2>
     <div class="tbl-wrap"><table id="weekTbl"></table></div>
 
@@ -191,7 +201,7 @@
 
   <div class="card">
     <div class="card-title"><span class="ic">📥</span>Excel 匯出</div>
-    <p class="sub" style="margin:0">匯出的檔案含「明細」「週統計」「月統計」「品項統計」四張工作表，統計表用公式連到明細，之後在 Excel 裡改明細會自動重算。</p>
+    <p class="sub" style="margin:0">匯出的檔案含「明細」「週統計」「月統計」「品項統計」「出貨源統計」五張工作表，統計表用公式連到明細，之後在 Excel 裡改明細會自動重算。</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       <button id="exportBtn">匯出 Excel (.xlsx)</button>
     </div>
@@ -213,6 +223,7 @@ const ITEMS = [
   { k: "i Series", c: "var(--c-is)" },
   { k: "SPC", c: "var(--c-spc)" }
 ];
+const SOURCES = ["良威", "庫克", "Apple"];
 
 const $ = (id) => document.getElementById(id);
 
@@ -298,7 +309,7 @@ function renderList() {
       <span class="dot" style="background:${itemColor(r.品項)}"></span>
       <div class="entry-main">
         <div class="entry-top"><span class="entry-item">${esc(r.品項)}</span><span class="entry-date">${md(r.日期)}</span></div>
-        <div class="entry-sub">${esc(r.購買人)} · ${esc(r.數量)} 件</div>
+        <div class="entry-sub">${esc(r.購買人)} · ${esc(r.數量)} 件${r.出貨源 ? " · " + esc(r.出貨源) : ""}</div>
       </div>
       <div class="entry-amt">獎金 ${fmt(r.獎金)}<br>收款 ${fmt(r.收款金額)}</div>
       <div class="entry-actions row-actions">
@@ -324,6 +335,7 @@ function startEdit(id) {
   state.editId = id;
   $("date").value = r.日期;
   $("item").value = r.品項;
+  $("source").value = r.出貨源 || SOURCES[0];
   $("qty").value = r.數量;
   $("buyer").value = r.購買人;
   $("amount").value = r.獎金;
@@ -338,6 +350,7 @@ function cancelEdit() {
   state.editId = null;
   $("date").value = today();
   $("item").selectedIndex = 0;
+  $("source").selectedIndex = 0;
   $("qty").value = 1;
   $("buyer").value = "";
   $("amount").value = "";
@@ -417,6 +430,15 @@ $("cMonth").addEventListener("click", () => { state.chartUnit = "month"; renderC
   $("sCnt").textContent = mine.length;
 
   const cols = ["", ...ITEMS.map(i => i.k), "合計"];
+
+  // 出貨源統計
+  const st = $("sourceTbl"); st.textContent = "";
+  headRow(st, [{ label: "出貨源" }, { label: "數量", num: true }, { label: "筆數", num: true }, { label: "獎金", num: true }]);
+  for (const s of SOURCES) {
+    const rs = mine.filter(r => r.出貨源 === s);
+    dataRow(st, [s, fmt(sum(rs, "數量")), rs.length, fmt(sum(rs))]);
+  }
+  dataRow(st, ["合計", fmt(sum(mine, "數量")), mine.length, fmt(sum(mine))], "total");
 
   // 週統計
   const wt = $("weekTbl"); wt.textContent = "";
@@ -518,7 +540,7 @@ function buildWorkbook() {
   const rows = [...state.rows].sort((a, b) => a.日期.localeCompare(b.日期));
 
   // 明細
-  const ws = XL.utils.aoa_to_sheet([["日期", "品項", "數量", "購買人", "獎金", "收款金額", "週起始日", "月份"]]);
+  const ws = XL.utils.aoa_to_sheet([["日期", "品項", "數量", "購買人", "獎金", "收款金額", "出貨源", "週起始日", "月份"]]);
   rows.forEach((r, i) => {
     const R = i + 1;
     ws[XL.utils.encode_cell({ r: R, c: 0 })] = { t: "n", v: serial(r.日期), z: "yyyy-mm-dd" };
@@ -527,11 +549,12 @@ function buildWorkbook() {
     ws[XL.utils.encode_cell({ r: R, c: 3 })] = { t: "s", v: r.購買人 || "" };
     ws[XL.utils.encode_cell({ r: R, c: 4 })] = { t: "n", v: Number(r.獎金) || 0, z: N };
     ws[XL.utils.encode_cell({ r: R, c: 5 })] = { t: "n", v: Number(r.收款金額) || 0, z: N };
-    ws[XL.utils.encode_cell({ r: R, c: 6 })] = { t: "n", v: serial(weekStart(r.日期)), f: "A" + (R + 1) + "-WEEKDAY(A" + (R + 1) + ",3)", z: "yyyy-mm-dd" };
-    ws[XL.utils.encode_cell({ r: R, c: 7 })] = { t: "s", v: r.日期.slice(0, 7), f: 'TEXT(A' + (R + 1) + ',"yyyy-mm")' };
+    ws[XL.utils.encode_cell({ r: R, c: 6 })] = { t: "s", v: r.出貨源 || "" };
+    ws[XL.utils.encode_cell({ r: R, c: 7 })] = { t: "n", v: serial(weekStart(r.日期)), f: "A" + (R + 1) + "-WEEKDAY(A" + (R + 1) + ",3)", z: "yyyy-mm-dd" };
+    ws[XL.utils.encode_cell({ r: R, c: 8 })] = { t: "s", v: r.日期.slice(0, 7), f: 'TEXT(A' + (R + 1) + ',"yyyy-mm")' };
   });
-  ws["!ref"] = "A1:H" + (rows.length + 1);
-  ws["!cols"] = [{ wch: 12 }, { wch: 10 }, { wch: 7 }, { wch: 18 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 9 }];
+  ws["!ref"] = "A1:I" + (rows.length + 1);
+  ws["!cols"] = [{ wch: 12 }, { wch: 10 }, { wch: 7 }, { wch: 18 }, { wch: 12 }, { wch: 12 }, { wch: 10 }, { wch: 12 }, { wch: 9 }];
   if (rows.length) ws["!autofilter"] = { ref: ws["!ref"] };
   XL.utils.book_append_sheet(wb, ws, "明細");
 
@@ -546,7 +569,7 @@ function buildWorkbook() {
     wk["A" + R] = { t: "n", v: serial(w), z: "yyyy-mm-dd" };
     wk["B" + R] = { t: "n", v: serial(w) + 6, f: "A" + R + "+6", z: "yyyy-mm-dd" };
     ITEMS.forEach((it, j) => {
-      wk[itemCols[j] + R] = { t: "n", v: sum(rs.filter(r => r.品項 === it.k)), f: 'SUMIFS(明細!$E:$E,明細!$G:$G,$A' + R + ',明細!$B:$B,' + itemCols[j] + '$1)', z: N };
+      wk[itemCols[j] + R] = { t: "n", v: sum(rs.filter(r => r.品項 === it.k)), f: 'SUMIFS(明細!$E:$E,明細!$H:$H,$A' + R + ',明細!$B:$B,' + itemCols[j] + '$1)', z: N };
     });
     wk["F" + R] = { t: "n", v: sum(rs), f: "SUM(C" + R + ":E" + R + ")", z: N };
   });
@@ -564,10 +587,10 @@ function buildWorkbook() {
     const rs = rows.filter(r => r.日期.startsWith(m));
     mo["A" + R] = { t: "s", v: m };
     ITEMS.forEach((it, j) => {
-      mo[mCols[j] + R] = { t: "n", v: sum(rs.filter(r => r.品項 === it.k)), f: 'SUMIFS(明細!$E:$E,明細!$H:$H,$A' + R + ',明細!$B:$B,' + mCols[j] + '$1)', z: N };
+      mo[mCols[j] + R] = { t: "n", v: sum(rs.filter(r => r.品項 === it.k)), f: 'SUMIFS(明細!$E:$E,明細!$I:$I,$A' + R + ',明細!$B:$B,' + mCols[j] + '$1)', z: N };
     });
     mo["E" + R] = { t: "n", v: sum(rs), f: "SUM(B" + R + ":D" + R + ")", z: N };
-    mo["F" + R] = { t: "n", v: sum(rs, "數量"), f: "SUMIFS(明細!$C:$C,明細!$H:$H,$A" + R + ")" };
+    mo["F" + R] = { t: "n", v: sum(rs, "數量"), f: "SUMIFS(明細!$C:$C,明細!$I:$I,$A" + R + ")" };
   });
   totalRow(mo, months.length, ["B", "C", "D", "E", "F"], "A");
   mo["!ref"] = "A1:F" + (months.length + 2);
@@ -595,6 +618,26 @@ function buildWorkbook() {
   it["!cols"] = [{ wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 10 }, { wch: 7 }];
   XL.utils.book_append_sheet(wb, it, "品項統計");
 
+  // 出貨源統計
+  const so = XL.utils.aoa_to_sheet([["出貨源", "數量合計", "獎金合計", "獎金佔比", "筆數"]]);
+  SOURCES.forEach((x, i) => {
+    const R = i + 2;
+    const rs = rows.filter(r => r.出貨源 === x);
+    so["A" + R] = { t: "s", v: x };
+    so["B" + R] = { t: "n", v: sum(rs, "數量"), f: "SUMIFS(明細!$C:$C,明細!$G:$G,$A" + R + ")" };
+    so["C" + R] = { t: "n", v: sum(rs), f: "SUMIFS(明細!$E:$E,明細!$G:$G,$A" + R + ")", z: N };
+    so["D" + R] = { t: "n", v: sum(rs) / all, f: "IF($C$5=0,0,C" + R + "/$C$5)", z: "0.0%" };
+    so["E" + R] = { t: "n", v: rs.length, f: "COUNTIFS(明細!$G:$G,$A" + R + ")" };
+  });
+  so["A5"] = { t: "s", v: "合計" };
+  so["B5"] = { t: "n", v: sum(rows, "數量"), f: "SUM(B2:B4)" };
+  so["C5"] = { t: "n", v: sum(rows), f: "SUM(C2:C4)", z: N };
+  so["D5"] = { t: "n", v: rows.length ? 1 : 0, f: "SUM(D2:D4)", z: "0.0%" };
+  so["E5"] = { t: "n", v: rows.length, f: "SUM(E2:E4)" };
+  so["!ref"] = "A1:E5";
+  so["!cols"] = [{ wch: 10 }, { wch: 10 }, { wch: 12 }, { wch: 10 }, { wch: 7 }];
+  XL.utils.book_append_sheet(wb, so, "出貨源統計");
+
   return { wb, count: rows.length };
 }
 function totalRow(ws, n, cols, labelCol) {
@@ -617,6 +660,7 @@ $("exportBtn").addEventListener("click", () => {
 $("saveBtn").addEventListener("click", async () => {
   const date = $("date").value;
   const item = $("item").value;
+  const source = $("source").value;
   const qty = Number($("qty").value);
   const buyer = $("buyer").value.trim();
   const amount = Number($("amount").value);
@@ -633,8 +677,8 @@ $("saveBtn").addEventListener("click", async () => {
   setMsg(editing ? "更新中…" : "送出中…");
   try {
     const payload = editing
-      ? { action: "update", id: state.editId, date, item, qty, buyer, bonus: amount, received }
-      : { action: "add", date, item, qty, buyer, bonus: amount, received };
+      ? { action: "update", id: state.editId, date, item, qty, buyer, bonus: amount, received, source }
+      : { action: "add", date, item, qty, buyer, bonus: amount, received, source };
     const res = await fetch(API_URL, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
