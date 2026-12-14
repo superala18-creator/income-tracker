@@ -143,6 +143,9 @@
         <option>SPC</option>
       </select>
     </label>
+    <label>品名
+      <select id="itemName"></select>
+    </label>
     <label>出貨源
       <select id="source">
         <option>良威</option>
@@ -224,8 +227,21 @@ const ITEMS = [
   { k: "SPC", c: "var(--c-spc)" }
 ];
 const SOURCES = ["良威", "庫克", "Apple"];
+const ITEM_NAMES = {
+  "HA": ["A+ HA", "Q10 HA", "Sleep HA", "Good HA", "Yes HA", "Hepa HA", "Top HA"],
+  "i Series": ["iMuso", "iMeGa", "iSee"],
+  "SPC": ["Amtrel", "Linicor", "Cretrol", "Rhynorm", "Mopride", "Baraclude", "Micro-Fine 4mm"]
+};
 
 const $ = (id) => document.getElementById(id);
+
+function populateItemNames(selected) {
+  const sel = $("itemName");
+  const names = ITEM_NAMES[$("item").value] || [];
+  sel.innerHTML = names.map((n) => `<option>${n}</option>`).join("");
+  if (selected && names.includes(selected)) sel.value = selected;
+}
+$("item").addEventListener("change", () => populateItemNames());
 
 /* ---------- 深色/淺色模式 ---------- */
 const THEME_KEY = "income-webapp-theme";
@@ -262,6 +278,7 @@ const sum = (rs, f = "獎金") => rs.reduce((s, r) => s + (Number(r[f]) || 0), 0
 const state = { rows: [], month: today().slice(0, 7), chartUnit: "month", editId: null };
 
 $("date").value = today();
+populateItemNames();
 
 function setMsg(text, isErr) {
   $("msg").textContent = text;
@@ -308,7 +325,7 @@ function renderList() {
     html += `<div class="entry" style="animation-delay:${Math.min(sorted.indexOf(r), 10) * 25}ms">
       <span class="dot" style="background:${itemColor(r.品項)}"></span>
       <div class="entry-main">
-        <div class="entry-top"><span class="entry-item">${esc(r.品項)}</span><span class="entry-date">${md(r.日期)}</span></div>
+        <div class="entry-top"><span class="entry-item">${esc(r.品項)}${r.品名 ? " · " + esc(r.品名) : ""}</span><span class="entry-date">${md(r.日期)}</span></div>
         <div class="entry-sub">${esc(r.購買人)} · ${esc(r.數量)} 件${r.出貨源 ? " · " + esc(r.出貨源) : ""}</div>
       </div>
       <div class="entry-amt">獎金 ${fmt(r.獎金)}<br>收款 ${fmt(r.收款金額)}</div>
@@ -335,6 +352,7 @@ function startEdit(id) {
   state.editId = id;
   $("date").value = r.日期;
   $("item").value = r.品項;
+  populateItemNames(r.品名);
   $("source").value = r.出貨源 || SOURCES[0];
   $("qty").value = r.數量;
   $("buyer").value = r.購買人;
@@ -350,6 +368,7 @@ function cancelEdit() {
   state.editId = null;
   $("date").value = today();
   $("item").selectedIndex = 0;
+  populateItemNames();
   $("source").selectedIndex = 0;
   $("qty").value = 1;
   $("buyer").value = "";
@@ -540,7 +559,7 @@ function buildWorkbook() {
   const rows = [...state.rows].sort((a, b) => a.日期.localeCompare(b.日期));
 
   // 明細
-  const ws = XL.utils.aoa_to_sheet([["日期", "品項", "數量", "購買人", "獎金", "收款金額", "出貨源", "週起始日", "月份"]]);
+  const ws = XL.utils.aoa_to_sheet([["日期", "品項", "數量", "購買人", "獎金", "收款金額", "出貨源", "品名", "週起始日", "月份"]]);
   rows.forEach((r, i) => {
     const R = i + 1;
     ws[XL.utils.encode_cell({ r: R, c: 0 })] = { t: "n", v: serial(r.日期), z: "yyyy-mm-dd" };
@@ -550,11 +569,12 @@ function buildWorkbook() {
     ws[XL.utils.encode_cell({ r: R, c: 4 })] = { t: "n", v: Number(r.獎金) || 0, z: N };
     ws[XL.utils.encode_cell({ r: R, c: 5 })] = { t: "n", v: Number(r.收款金額) || 0, z: N };
     ws[XL.utils.encode_cell({ r: R, c: 6 })] = { t: "s", v: r.出貨源 || "" };
-    ws[XL.utils.encode_cell({ r: R, c: 7 })] = { t: "n", v: serial(weekStart(r.日期)), f: "A" + (R + 1) + "-WEEKDAY(A" + (R + 1) + ",3)", z: "yyyy-mm-dd" };
-    ws[XL.utils.encode_cell({ r: R, c: 8 })] = { t: "s", v: r.日期.slice(0, 7), f: 'TEXT(A' + (R + 1) + ',"yyyy-mm")' };
+    ws[XL.utils.encode_cell({ r: R, c: 7 })] = { t: "s", v: r.品名 || "" };
+    ws[XL.utils.encode_cell({ r: R, c: 8 })] = { t: "n", v: serial(weekStart(r.日期)), f: "A" + (R + 1) + "-WEEKDAY(A" + (R + 1) + ",3)", z: "yyyy-mm-dd" };
+    ws[XL.utils.encode_cell({ r: R, c: 9 })] = { t: "s", v: r.日期.slice(0, 7), f: 'TEXT(A' + (R + 1) + ',"yyyy-mm")' };
   });
-  ws["!ref"] = "A1:I" + (rows.length + 1);
-  ws["!cols"] = [{ wch: 12 }, { wch: 10 }, { wch: 7 }, { wch: 18 }, { wch: 12 }, { wch: 12 }, { wch: 10 }, { wch: 12 }, { wch: 9 }];
+  ws["!ref"] = "A1:J" + (rows.length + 1);
+  ws["!cols"] = [{ wch: 12 }, { wch: 10 }, { wch: 7 }, { wch: 18 }, { wch: 12 }, { wch: 12 }, { wch: 10 }, { wch: 14 }, { wch: 12 }, { wch: 9 }];
   if (rows.length) ws["!autofilter"] = { ref: ws["!ref"] };
   XL.utils.book_append_sheet(wb, ws, "明細");
 
@@ -569,7 +589,7 @@ function buildWorkbook() {
     wk["A" + R] = { t: "n", v: serial(w), z: "yyyy-mm-dd" };
     wk["B" + R] = { t: "n", v: serial(w) + 6, f: "A" + R + "+6", z: "yyyy-mm-dd" };
     ITEMS.forEach((it, j) => {
-      wk[itemCols[j] + R] = { t: "n", v: sum(rs.filter(r => r.品項 === it.k)), f: 'SUMIFS(明細!$E:$E,明細!$H:$H,$A' + R + ',明細!$B:$B,' + itemCols[j] + '$1)', z: N };
+      wk[itemCols[j] + R] = { t: "n", v: sum(rs.filter(r => r.品項 === it.k)), f: 'SUMIFS(明細!$E:$E,明細!$I:$I,$A' + R + ',明細!$B:$B,' + itemCols[j] + '$1)', z: N };
     });
     wk["F" + R] = { t: "n", v: sum(rs), f: "SUM(C" + R + ":E" + R + ")", z: N };
   });
@@ -587,10 +607,10 @@ function buildWorkbook() {
     const rs = rows.filter(r => r.日期.startsWith(m));
     mo["A" + R] = { t: "s", v: m };
     ITEMS.forEach((it, j) => {
-      mo[mCols[j] + R] = { t: "n", v: sum(rs.filter(r => r.品項 === it.k)), f: 'SUMIFS(明細!$E:$E,明細!$I:$I,$A' + R + ',明細!$B:$B,' + mCols[j] + '$1)', z: N };
+      mo[mCols[j] + R] = { t: "n", v: sum(rs.filter(r => r.品項 === it.k)), f: 'SUMIFS(明細!$E:$E,明細!$J:$J,$A' + R + ',明細!$B:$B,' + mCols[j] + '$1)', z: N };
     });
     mo["E" + R] = { t: "n", v: sum(rs), f: "SUM(B" + R + ":D" + R + ")", z: N };
-    mo["F" + R] = { t: "n", v: sum(rs, "數量"), f: "SUMIFS(明細!$C:$C,明細!$I:$I,$A" + R + ")" };
+    mo["F" + R] = { t: "n", v: sum(rs, "數量"), f: "SUMIFS(明細!$C:$C,明細!$J:$J,$A" + R + ")" };
   });
   totalRow(mo, months.length, ["B", "C", "D", "E", "F"], "A");
   mo["!ref"] = "A1:F" + (months.length + 2);
@@ -660,6 +680,7 @@ $("exportBtn").addEventListener("click", () => {
 $("saveBtn").addEventListener("click", async () => {
   const date = $("date").value;
   const item = $("item").value;
+  const itemName = $("itemName").value;
   const source = $("source").value;
   const qty = Number($("qty").value);
   const buyer = $("buyer").value.trim();
@@ -677,8 +698,8 @@ $("saveBtn").addEventListener("click", async () => {
   setMsg(editing ? "更新中…" : "送出中…");
   try {
     const payload = editing
-      ? { action: "update", id: state.editId, date, item, qty, buyer, bonus: amount, received, source }
-      : { action: "add", date, item, qty, buyer, bonus: amount, received, source };
+      ? { action: "update", id: state.editId, date, item, qty, buyer, bonus: amount, received, source, itemName }
+      : { action: "add", date, item, qty, buyer, bonus: amount, received, source, itemName };
     const res = await fetch(API_URL, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
